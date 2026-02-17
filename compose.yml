@@ -1,0 +1,156 @@
+---
+services:
+  kopia-server:
+    container_name: kopia-server
+    hostname: "kopia-server"
+    domainname: "local"
+    image: kopia-patch:0.22.3-1
+    build:
+      context: ./build
+      dockerfile: Dockerfile
+
+    restart: "unless-stopped"
+    # userns_mode: 'host'
+    privileged: true
+    # security_opt:
+    #   - apparmor:unconfined
+    # cap_drop:
+    #   - ALL
+    cap_add:
+      - SYS_ADMIN
+      - SETUID
+      - SETGID
+      - DAC_READ_SEARCH
+    devices:
+      - /dev/fuse:/dev/fuse:rwm
+
+    environment:
+      TZ: ${TZ:?TZ is required}
+      PUID: ${PUID:?PUID is required}
+      PGID: ${PUID:?PUID is required}
+      APP_USER: ${APP_USER:?APP_USER is required}
+      APP_GROUP: ${APP_GROUP:?APP_GROUP is required}
+
+      KOPIA_LOG_LEVEL: "info" # var logLevels = []string{"debug", "info", "warning", "error"}
+      KOPIA_CONSOLE_TIMESTAMPS: "true"
+      TMPDIR: /app/tmp
+
+      KOPIA_SERVER_START: "true"
+      KOPIA_SERVER_CFG__API_ENABLE: "true"
+      KOPIA_SERVER_CFG__UI_ENABLE: "true"
+      KOPIA_SERVER_CFG__GRPC_ENABLE: "true"
+
+      # -------------------------------------------------------------------------------------    #
+      #          Server Binding Configuration                                                    #
+      # -------------------------------------------------------------------------------------    #
+      # KOPIA_SERVER_CFG__BIND_IFACE_IP: 0.0.0.0                                                 # Not implemented yet, use BIND_ADDRESS
+      # KOPIA_SERVER_CFG__BIND_PORT: 51515                                                       # Not implemented yet, use BIND_ADDRESS
+      KOPIA_SERVER_CFG__BIND_ADDRESS: 0.0.0.0:51515                                              # Server bind address (default: 127.0.0.1:51515)
+                                                                                                 #
+      # -------------------------------------------------------------------------------------    #
+      #          Server credentials Configuration                                                #
+      # -------------------------------------------------------------------------------------    #
+      # KOPIA_PASSWORD: ""                                                                       # Repository password in cleartext (legacy enVar) (default: "")
+      # KOPIA_SERVER_CFG__REPO_PASSWORD: ""                                                      # Repository password in cleartext (default: "")
+      KOPIA_SERVER_CFG__REPO_PASSWORD_FILE: '/run/secrets/kopia-server-cfg-repo-password.secret' # Repository password file         (default: "")
+                                                                                                 #
+      # KOPIA_SERVER_CONTROL_USER: "server-control"                                              # API Control username              (default: server-control)
+      # KOPIA_SERVER_CONTROL_PASSWORD: ""                                                        # API Control password in cleartext (default: "")
+      KOPIA_SERVER_CFG__API_PASSWORD_FILE: '/run/secrets/kopia-server-cfg-api-password.secret'   # API Control password file         (default: "")
+                                                                                                 #
+      # KOPIA_SERVER_USERNAME: "kopia"                                                           # UI username - /!\  deprecated due to collision with server client mode username. USE KOPIA_SERVER_CFG__UI_USERNAME instead (default: kopia)
+      # KOPIA_SERVER_PASSWORD: ""                                                                # UI password - /!\  deprecated due to collision with server client mode password. USE KOPIA_SERVER_CFG__UI_PASSWORD instead (default: kopia)
+      # KOPIA_SERVER_CFG__UI_USERNAME: "kopia" # /!\  Not implemented yet                        # UI username              (default: kopia)
+      # KOPIA_SERVER_CFG__UI_PASSWORDD: ""                                                       # UI password in cleartext (default: kopia)
+      KOPIA_SERVER_CFG__UI_PASSWORD_FILE: '/run/secrets/kopia-server-cfg-ui-password.secret'     # UI password file         (default: "")
+                                                                                                 #
+      # -------------------------------------------------------------------------------------    #
+      #          Server TLS configuration                                                        #
+      # -------------------------------------------------------------------------------------    #
+      # KOPIA_SERVER_CFG__TLS_GENERATE_CERT: "true"                                              # Let the server generate a self-signed cert if none found  (default: true)
+      # KOPIA_SERVER_CFG__TLS_CERT_FILE: /run/secrets/fullchain.pem                              # Used both for custom cert or generated cert path          (default: /app/ssl-certs/fullchain.pem)
+      # KOPIA_SERVER_CFG__TLS_KEY_FILE: /run/secrets/privkey.pem                                 # Used both for custom key or generated key path            (default: /app/ssl-certs/privkey.pem)
+                                                                                                 #
+      # -------------------------------------------------------------------------------------    #
+      #          Client TLS configuration (used by cli kopia server client)                      #
+      # -------------------------------------------------------------------------------------    #
+      # KOPIA_SERVER_CERT_FINGERPRINT: ""                                                        # Provide your own fingerprint                              (default: "")
+      # KOPIA_SERVER_CLI__TLS_ENV_FINGERPRINT: "false"                                           # Extract and export server cert fingerprint to env var     (default: false)
+      # KOPIA_SERVER_CFG__TLS_GENERATED_CERT_TO_TTRUSTED: "false"                                # Add server generated cert to system trusted certs         (default: false)
+                                                                                                 #
+      KOPIA_SERVER_ADDRESS: https://127.0.0.1:51515                                              # Used by kopia server API client to define server address  (default http://127.0.0.1:51515)
+                                                                                                 #
+      # KOPIA_SERVER_USERNAME: "server-control"                                                  # /!\  enVar used both for server UI username config and kopia server API client authentication, to avoid confusion,
+                                                                                                 #     you must ensure server is configured with flags or new KOPIA_SERVER_CFG__UI_USERNAME enVar. (default: server-control)
+      # KOPIA_SERVER_CLI__API_USERNAME: "server-control" # /!\  Not implemented yet              # kopia server API client username (default: server-control)
+      # KOPIA_SERVER_PASSWORD: ""                                                                # /!\  enVar used both for server UI password config and kopia server API client authentication, to avoid confusion,
+                                                                                                 #     you must ensure server is configured with flags or new KOPIA_SERVER_CFG__UI_PASSWORD[_FILE] enVar. (default: "")
+      # KOPIA_SERVER_CLI__API_PASSWORD= ""               # /!\  Not implemented yet              # kopia server API client password (default: "")
+      KOPIA_SERVER_CLI__API_PASSWORD_FILE: '/run/secrets/kopia-server-cli-api-password.secret'   # kopia server API client password (default: "")
+                                                                                                 #
+      # -------------------------------------------------------------------------------------    #
+      #          Server config extra args                                                        #
+      # -------------------------------------------------------------------------------------    #
+      KOPIA_SERVER_EXTRA_ARGS: |-
+        # --override-hostname=kopia-server
+        # --override-username=backup-service
+        # --no-ui
+
+    ports:
+      - 51515:51515
+    networks:
+      - kopia_network
+
+    volumes:
+      - /mnt/kopia:/tmp:shared
+      - ${APPDATA_PATH:?APPDATA_PATH is required}/kopia/tmp:/app/tmp
+      - ${APPDATA_PATH:?APPDATA_PATH is required}/kopia/config:/app/config
+      - ${APPDATA_PATH:?APPDATA_PATH is required}/kopia/cache:/app/cache
+      - ${APPDATA_PATH:?APPDATA_PATH is required}/kopia/logs:/app/logs
+      - ${APPDATA_PATH:?APPDATA_PATH is required}/kopia/rclone:/app/rclone
+      - ${APPDATA_PATH:?APPDATA_PATH is required}/kopia/ssl-certs:/app/ssl-certs
+      - ${APPDATA_PATH:?APPDATA_PATH is required}/kopia/repository:/app/repository
+      - ${APPDATA_PATH:?APPDATA_PATH is required}/kopia/shared-env:/app/shared-env
+      - /opt:/data:ro
+
+    secrets:
+      - kopia-server-cfg-repo-password.secret
+      - kopia-server-cfg-api-password.secret
+      - kopia-server-cfg-ui-password.secret
+      - kopia-server-cli-api-password.secret
+      # - fullchain.pem
+      # - privkey.pem
+
+    healthcheck:
+      # test: ["CMD-SHELL", sh, -c, 'curl -s --max-time 5 -k ${KOPIA_SERVER_ADDRESS}/api/v1/status >/dev/null 2>&1']
+      test: [CMD, bash, -c, 'kopia server status >/dev/null 2>&1']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  kopia_network:
+    name: kopia_network
+
+secrets:
+  # KOPIA_SERVER_CFG__REPO_PASSWORD_FILE:
+  kopia-server-cfg-repo-password.secret:
+    file: ${SECRETS_PATH:?SECRETS_PATH is required}/kopia/kopia-server-cfg-repo-password.secret
+  kopia-server-cfg-api-password.secret:
+    file: ${SECRETS_PATH:?SECRETS_PATH is required}/kopia/kopia-server-cfg-api-password.secret
+  kopia-server-cfg-ui-password.secret:
+    file: ${SECRETS_PATH:?SECRETS_PATH is required}/kopia/kopia-server-cfg-ui-password.secret
+  kopia-server-cli-api-password.secret:
+    file: ${SECRETS_PATH:?SECRETS_PATH is required}/kopia/kopia-server-cfg-api-password.secret
+  # fullchain.pem:
+  #   file: ${SECRETS_PATH:?SECRETS_PATH is required}/kopia/fullchain.pem
+  # privkey.pem:
+  #   file: ${SECRETS_PATH:?SECRETS_PATH is required}/kopia/privkey.pem
+
